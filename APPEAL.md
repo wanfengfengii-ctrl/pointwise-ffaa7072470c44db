@@ -20,6 +20,13 @@
 
 全服务采用一种 `mode`。`reserve` 表示登记后暂缓次段首次开表，裁定驳回后可开，裁定核准后等补讲结清才可开。`at_receipt` 表示待裁期间可正常开次段。核准落席时，次段只要曾成功开表，即使已停，也只更正旧账。核准件抵达席端才可兑现补讲权。先后以本站实际受理为准，同拍亦然。持有对应裁定件时，裁判端停机也可落席和补讲。
 
+### 统一口径
+
+- 一套服务在同一发行周期内只采用一种 `mode`，登记件回显该值。默认口径为 `reserve`；部署时可用环境变量 `QINGYU_APPEAL_MODE=at_receipt` 切换为 `at_receipt`，缺省或非法值一律回落到 `reserve`。
+- 写入口首办成功返回 200，同入口、同案号同参重开复领原响应；成功号改参或业务冲突（串件、无资格、受保护首开、伪增实补等）返回 409；待办的只读查询与受保护的次段结段返回 202；新增入口的未知引用返回 404；字段不合法返回 422。
+- 席端状态机为 `waiting_ruling →（rejected | record_only | supplement_available）→ supplement_running → supplemented`；前三种待办态的 `GET` 为 202，终局 `rejected`、`record_only`、`supplemented` 为 200。
+- 裁判台与席端各自持久化，凭可转交的 `registration`、`ruling` 原件对账；服务重开沿用原库，已办办理按号复领。
+
 补讲按本站受理拍计一个半开区间，到额即停止计秒，以一次成功停表结清。提早停只计实讲，同拍启停计零秒。复议等裁定、等开补讲或等补讲停表时，原 `/finish` 的次段首次结段返回 202 并说明欠项。受保护的次段首次开表、无资格补讲、串件及其他业务冲突返回 409。新增入口的未知引用返回 404，字段不合法返回 422。
 
 结清案件随原 `/finish` 的末段 `report` 给出 `appeal`，至少含 `appeal_id`、`registration`、`ruling`、首次落席完整响应 `application` 和有序 `supplement_receipts`。无实补时该列表为空。席报须能核实落席和次段首开的先后，原段证据仍以原格式提供。`POST /seat-reports` 对应本台裁定核收。已裁定案件缺附项、错用原执、伪增实补或与次段首开矛盾的席报返回 409。正式旧段秒数为原段秒数减核准扣秒加实补秒数。次段照原计时。`POST /volumes` 仍等两席核齐，封册在原段 `sources[seat][segment_id].appeal` 留同案经过核实的证据，原段 `completion` 和 `receipts` 保留。普通席报及无复议的赛册仍用原格式。
@@ -32,4 +39,4 @@
 
 ## 本地运行
 
-`.pointwise-runtime.json` 登记运行入口，当前 `verify` 跑完整原回归，`demo` 办理普通 Q17。`python3 -B appeal_demo.py baseline` 可用现有服务走完 P、Q 和封册。功能就绪后，`python3 -B appeal_demo.py early`、`python3 -B appeal_demo.py ordered` 和 `python3 -B appeal_demo.py rejected` 通过真实 HTTP 核对复议。将新业务核验和实际演示接入现有运行清单，原回归入口继续可用。
+`.pointwise-runtime.json` 登记运行入口，当前 `verify` 跑完整原回归并串联四场复议 HTTP 演练（`verify_appeals.py`），`demo` 先跑普通 Q17 再跑全部复议演练（`run_appeal_demos.py`），两者任一失败都以非零退出码上报，原 `check_project.py` 与 `demo.py` 入口仍可单独使用。`python3 -B appeal_demo.py baseline` 可用现有服务走完 P、Q 和封册。功能就绪后，`python3 -B appeal_demo.py early`、`python3 -B appeal_demo.py ordered` 和 `python3 -B appeal_demo.py rejected` 通过真实 HTTP 核对复议。将新业务核验和实际演示接入现有运行清单，原回归入口继续可用。

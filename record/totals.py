@@ -23,9 +23,10 @@ def index_receipt_sources(edition, reports):
     sources = {}
     for pack, report, verified in _ordered_results(edition, reports):
         seat_sources = {}
+        appeal = report.original.get('appeal')
         for segment in verified:
             segment_id = segment['segment_id']
-            seat_sources[segment_id] = {
+            entry = {
                 'round_id': edition.round_id,
                 'edition_id': edition.edition_id,
                 'seat': pack.seat,
@@ -34,5 +35,8 @@ def index_receipt_sources(edition, reports):
                 'completion': segment['completion'],
                 'receipts': segment['receipts'],
             }
+            if appeal is not None and appeal['registration']['segment_id'] == segment_id:
+                entry['appeal'] = appeal
+            seat_sources[segment_id] = entry
         sources[pack.seat] = seat_sources
     return sources

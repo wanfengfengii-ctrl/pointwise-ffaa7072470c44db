@@ -12,6 +12,15 @@ class ApiError(Exception):
         self.status = status
 
 
+class PendingResult(Exception):
+    """A request that is accepted but not yet completable; answered with a body and 202."""
+
+    def __init__(self, body):
+        super().__init__('the request is pending another operation')
+        self.body = body
+        self.status = 202
+
+
 def canonical(value):
     return json.dumps(value, sort_keys=True, separators=(',', ':'), allow_nan=False)
 
@@ -116,6 +125,8 @@ def build_json_handler(path, post, get=None):
                     result = post(db, route, data)
             except ApiError as error:
                 self.send_result(error.status, {'error': str(error)})
+            except PendingResult as pending:
+                self.send_result(pending.status, pending.body)
             else:
                 self.send_result(200, result)
 
@@ -128,6 +139,8 @@ def build_json_handler(path, post, get=None):
                     result = get(db, route)
             except ApiError as error:
                 self.send_result(error.status, {'error': str(error)})
+            except PendingResult as pending:
+                self.send_result(pending.status, pending.body)
             else:
                 self.send_result(200, result)
 

@@ -1,13 +1,26 @@
+from dataclasses import replace
+
 from intake.accepted import AcceptedReportStore
 from intake.evidence import verify_seat_evidence
 from intake.missing import missing_seats
 from intake.seat_reports import decode_seat_report, encode_seat_report
+from appeals.verification import verify_appeal_evidence
 from rules.editions import load_edition
 from service_support import canonical
 
 
 class ReportConflict(ValueError):
     pass
+
+
+def _first_start_tick(report, segment_id):
+    for entry in report.segments:
+        if entry['completion']['segment_id'] != segment_id:
+            continue
+        for receipt in entry['receipts']:
+            if receipt['action'] == 'start':
+                return receipt['tick']
+    return None
 
 
 def submit_seat_report(db, round_id, payload):
@@ -27,11 +40,14 @@ def submit_seat_report(db, round_id, payload):
     accepted = store.load(round_id, edition.edition_id, report.seat)
     if accepted is None:
         try:
+            if pack.appeal_seat == report.seat and report.appeal is None:
+                raise ReportConflict('the appeal seat report is missing its settled appeal evidence')
             verified = verify_seat_evidence(pack, report)
+            corrected = _apply_appeal(pack, report, verified)
         except ValueError as error:
             raise ReportConflict(str(error)) from error
         accepted = store.register_once(round_id, edition.edition_id, report.seat, original,
-                                       [segment.to_json() for segment in verified])
+                                       [segment.to_json() for segment in corrected])
     if canonical(accepted.original) != canonical(original):
         raise ReportConflict('a different report has already been accepted for this seat')
     received = store.list_for_round(round_id, edition.edition_id)
@@ -40,3 +56,18 @@ def submit_seat_report(db, round_id, payload):
         'missing_seats': list(missing_seats(edition.seat_order, received)),
         'accepted_count': len(received),
     }
+
+
+def _apply_appeal(pack, report, verified):
+    if report.appeal is None:
+        return verified
+    by_segment = {segment.segment_id: segment for segment in verified}
+    adjustment = verify_appeal_evidence(
+        pack, report, by_segment,
+        lambda segment_id: _first_start_tick(report, segment_id))
+    corrected = []
+    for segment in verified:
+        if segment.segment_id == adjustment['segment_id']:
+            segment = replace(segment, seconds=adjustment['formal_seconds'])
+        corrected.append(segment)
+    return tuple(corrected)

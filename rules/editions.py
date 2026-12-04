@@ -39,7 +39,8 @@ def publish_round(db, payload):
     rules = [(seat, [rule.to_json() for rule in segments]) for seat, segments in draft.seats]
     edition_id = identifier('edition', draft.round_id, rules)
     edition = FrozenEdition(draft.round_id, edition_id,
-                           tuple(make_seat_pack(draft.round_id, edition_id, seat, segments)
+                           tuple(make_seat_pack(draft.round_id, edition_id, seat, segments,
+                                                draft.appeal_seat)
                                  for seat, segments in draft.seats))
     stored = PublicationStore(db).save_once(draft.round_id, edition.to_json())
     return _decode_edition(stored)

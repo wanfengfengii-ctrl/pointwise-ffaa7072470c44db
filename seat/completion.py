@@ -4,6 +4,7 @@ from clock.controls import ClockConflict, read_site_tick, timing_for_completion
 from clock.ledger import TimingLedger
 from clock.receipts import list_segment_receipts
 from intake.seat_reports import assemble_seat_report, completion_evidence, encode_seat_report
+from appeals.site_service import appeal_evidence_for_report
 from seat.installations import InstallConflict, require_current_segment
 from seat.progression import advance_segment
 from service_support import canonical
@@ -63,7 +64,8 @@ def finish_segment(db, round_id, segment_id, operation_id, tick_source):
     if next_rule is None:
         entries = list_completed_segments(db, round_id)
         entries.append(entry)
-        report = encode_seat_report(assemble_seat_report(pack, entries))
+        appeal = appeal_evidence_for_report(db)
+        report = encode_seat_report(assemble_seat_report(pack, entries, appeal))
     result = {
         'completion': completion,
         'next_segment': next_rule.to_json() if next_rule else None,
